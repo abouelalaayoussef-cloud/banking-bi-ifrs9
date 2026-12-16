@@ -5,50 +5,56 @@ End-to-end Business Intelligence and Decision Support (SIAD) solution designed t
 ---
 
 ## Business Objectives
-- **Commercial Origination & Seasonality (`Page 1`):** Track originated credit volume (`MAD`), loan count, weighted average annual interest rate, regional distribution across Morocco, and seasonal demand shifts during Ramadan.
-- **Credit Risk & IFRS 9 Monitoring (`Page 2`):** Track gross portfolio exposure (`Encours Brut`), non-performing loan ratio (`NPL %`), Expected Credit Loss (`ECL`) provisions, risk concentration by socio-professional category (`CSP`), and branch-level risk watchlists.
+
+- **1. Activité & Octroi:** Track originated credit volume (`MAD`), loan count, weighted average annual interest rate, regional distribution across Morocco, and seasonal demand shifts during Ramadan.
+- **2. Risque & IFRS 9:** Track gross portfolio exposure (`Encours Brut`), non-performing loan ratio (`NPL %`), Expected Credit Loss (`ECL`) provisions, risk concentration by socio-professional category (`CSP`), and branch-level risk watchlists.
 
 ---
 
 ## Architecture & Tech Stack
-- **Data Warehouse:** PostgreSQL (`moroccan_banking_bi`) — Star Schema with 4 conformed dimensions and 2 fact tables (transaction grain + periodic monthly snapshot).
-- **ETL & Synthetic Data Pipeline:** Python (`Pandas`, `NumPy`, `SQLAlchemy`, `python-dotenv`) generating reproducible retail/SME loan originations and multi-month risk snapshots.
-- **BI & Semantic Modeling:** Power BI Desktop & DAX (`USERELATIONSHIP` for role-playing dates, weighted averages, latest-snapshot filtering, and IFRS 9 Stage 1–3 risk ratios).
-- **Data Modeling:** Visual Paradigm 17 (Entity-Relationship & Star Schema design).
+
+| Layer | Tools & Stack | Key Responsibilities |
+| :--- | :--- | :--- |
+| **Data Warehouse** | PostgreSQL (`moroccan_banking_bi`) | Star schema with 4 conformed dimensions and 2 fact tables (transaction grain + periodic monthly snapshot). |
+| **ETL Pipeline** | Python (`Pandas`, `NumPy`, `SQLAlchemy`, `python-dotenv`) | Reproducible synthetic loan originations and multi-month risk snapshots loaded via `.env` credentials. |
+| **Semantic Layer & BI** | Power BI Desktop, DAX | Role-playing dates via `USERELATIONSHIP`, weighted averages, latest-snapshot evaluation, and IFRS 9 Stage 1–3 metrics. |
+| **Schema Modeling** | Visual Paradigm 17 | Entity-Relationship and star-schema diagramming. |
 
 ---
 
-## Star Schema Data Model
+## Data Model
 
 ![Star Schema ERD](docs/star_schema_erd.png)
 
-| Table | Type | Grain / Role |
+| Table | Type | Grain & Key Columns |
 | :--- | :--- | :--- |
-| `fact_octroi_credit` | Transaction Fact | One row per originated loan (`1,500` loans) with principal (`montant_accorde_mad`), annual interest rate (`taux_interet_annuel`), and tenor (`duree_mois`). |
-| `fact_suivi_mensuel` | Periodic Snapshot Fact | Monthly portfolio tracking (`encours_brut_mad`, `jours_de_retard`, `status_ifrs9` Stages 1–3, and `provision_ecl_mad`). |
-| `dim_date` | Dimension | Calendar hierarchy (`full_date`, `mois`, `trimestre`, `annee`) and Moroccan seasonality flag (`est_periode_ramadan`). |
+| `fact_octroi_credit` | Transaction Fact | One row per originated loan (`1,500` loans): `montant_accorde_mad`, `taux_interet_annuel`, `duree_mois`. |
+| `fact_suivi_mensuel` | Periodic Snapshot Fact | Monthly portfolio tracking: `encours_brut_mad`, `jours_de_retard`, `status_ifrs9` (Stages 1–3), `provision_ecl_mad`. |
+| `dim_date` | Dimension | Calendar hierarchy (`full_date`, `mois`, `trimestre`, `annee`) and seasonality flag (`est_periode_ramadan`). |
 | `dim_client` | Dimension | Customer socio-professional category (`csp`) and income bracket (`tranche_revenue_mad`). |
-| `dim_agence_region` | Dimension | Branch network (`AG_001`–`AG_020`) mapped across 6 Moroccan regions. |
-| `dim_produit_credit` | Dimension | Credit product lines (`Immobilier`, `Consommation`, `Automobile`, `Investissement PME`) and rate type (`Fixe` / `Variable`). |
+| `dim_agence_region` | Dimension | Branch network (`AG_001`–`AG_020`) across 6 Moroccan regions. |
+| `dim_produit_credit` | Dimension | Credit products (`Immobilier`, `Consommation`, `Automobile`, `Investissement PME`) and rate type (`Fixe` / `Variable`). |
 
 ### Power BI Model View
+
 ![Power BI Model View](docs/screenshots/model_view_star_schema.png)
 
 ---
 
 ## Core DAX Measures
 
-- **Production Crédits (MAD)** *(Role-playing origination date via `USERELATIONSHIP`)*:
-  ```dax
-  Production Crédits (MAD) =
-  CALCULATE(
-      SUM('public fact_octroi_credit'[montant_accorde_mad]),
-      USERELATIONSHIP('public dim_date'[date_sk], 'public fact_octroi_credit'[date_octroi_sk])
-  )
-Taux Moyen Pondéré (Principal-weighted average interest rate):
+### Production Crédits (MAD)
+Role-playing origination date activated via `USERELATIONSHIP`:
 
-Extrait de code
+```dax
+Production Crédits (MAD) =
+CALCULATE(
+    SUM('public fact_octroi_credit'[montant_accorde_mad]),
+    USERELATIONSHIP('public dim_date'[date_sk], 'public fact_octroi_credit'[date_octroi_sk])
+)
 
+Taux Moyen Pondéré
+Principal-weighted average annual interest rate across originated loans:
 
 Taux Moyen Pondéré =
 CALCULATE(
@@ -61,10 +67,9 @@ CALCULATE(
     ),
     USERELATIONSHIP('public dim_date'[date_sk], 'public fact_octroi_credit'[date_octroi_sk])
 )
-Taux de Contentieux (NPL %) (Stage 3 exposure over total gross exposure on the latest snapshot):
 
-Extrait de code
-
+Taux de Contentieux (NPL %)
+Stage 3 exposure share over total gross exposure on the latest snapshot:
 
 Taux de Contentieux (NPL %) =
 VAR LatestDate = MAX('public dim_date'[date_sk])
@@ -81,10 +86,9 @@ VAR TotalEncours =
     )
 RETURN
     DIVIDE(COALESCE(Stage3, 0), TotalEncours)
-Taux de Couverture ECL (Provision coverage on the latest snapshot):
 
-Extrait de code
-
+    Taux de Couverture ECL
+ECL provision coverage over gross portfolio exposure on the latest snapshot:
 
 Taux de Couverture ECL =
 VAR LatestDate = MAX('public dim_date'[date_sk])
@@ -100,16 +104,15 @@ VAR TotalEncours =
     )
 RETURN
     DIVIDE(TotalECL, TotalEncours)
+
 Dashboard Preview
 1. Activité & Octroi
-Tracks total credit production, loan volume, weighted interest rates, regional performance, and Ramadan seasonality with interactive region and product slicers.
+Tracks originated credit volume, loan count, weighted average interest rates, regional performance, and Ramadan vs. non-Ramadan demand with interactive region and product slicers.
 
 2. Risque & IFRS 9
-Monitors gross exposure, NPL ratio, ECL provisions, IFRS 9 staging across socio-professional categories, monthly NPL evolution, and branch-level risk metrics.
+Monitors gross exposure, NPL ratio, ECL provisions, IFRS 9 stage distribution across socio-professional categories (CSP), monthly NPL trends, and branch-level risk metrics.
 
 Repository Structure
-Plaintext
-
 
 banking-bi-ifrs9/
 ├── .env.example
@@ -127,27 +130,22 @@ banking-bi-ifrs9/
         ├── model_view_star_schema.png
         ├── page1_activite_octroi.png
         └── page2_risque_ifrs9.png
+
 How to Run Locally
-Create the PostgreSQL database & schema:
-
-Bash
-
+1. Create the PostgreSQL database and schema:
 
 psql -U postgres -c "CREATE DATABASE moroccan_banking_bi;"
-psql -U postgres -d moroccan_banking_bi -f sql/01_create_star_schema.sql
-Configure environment variables:
+psql -U postgres -d moroccan_banking_bi -f sql/*01_create_star_schema.sql
 
-Bash
-
+2.Configure environment variables:
 
 cp .env.example .env
 # Update DB_USER, DB_PASSWORD, DB_HOST, DB_PORT, and DB_NAME in .env
-Run the Python ETL pipeline:
-
-Bash
-
+3. Install dependencies and run the Python ETL pipeline:
 
 pip install pandas numpy sqlalchemy psycopg2-binary python-dotenv
 python etl/generate_and_load.py
-Open the Power BI report:
-Open powerbi/Moroccan_Banking_BI.pbix in Power BI Desktop and click Refresh to load the latest PostgreSQL snapshots.
+
+4.Open and refresh the Power BI report:
+
+Open powerbi/Moroccan_Banking_BI.pbix in Power BI Desktop and click Refresh to load the latest PostgreSQL data.
