@@ -7,7 +7,12 @@ End-to-end Business Intelligence and Decision Support (SIAD) solution designed t
 ## Business Objectives
 
 - **1. Activité & Octroi:** Track originated credit volume (`MAD`), loan count, weighted average annual interest rate, regional distribution across Morocco, and seasonal demand shifts during Ramadan.
+
+![Activite & Octroi](docs/screenshots/page1_activite_octroi.png)
+
 - **2. Risque & IFRS 9:** Track gross portfolio exposure (`Encours Brut`), non-performing loan ratio (`NPL %`), Expected Credit Loss (`ECL`) provisions, risk concentration by socio-professional category (`CSP`), and branch-level risk watchlists.
+
+![Risque IFRS9](docs/screenshots/page2_risque_ifrs9.png)
 
 ---
 
@@ -52,10 +57,12 @@ CALCULATE(
     SUM('public fact_octroi_credit'[montant_accorde_mad]),
     USERELATIONSHIP('public dim_date'[date_sk], 'public fact_octroi_credit'[date_octroi_sk])
 )
+```
 
-Taux Moyen Pondéré
+### Taux Moyen Pondéré
 Principal-weighted average annual interest rate across originated loans:
 
+```dax
 Taux Moyen Pondéré =
 CALCULATE(
     DIVIDE(
@@ -67,10 +74,12 @@ CALCULATE(
     ),
     USERELATIONSHIP('public dim_date'[date_sk], 'public fact_octroi_credit'[date_octroi_sk])
 )
+```
 
-Taux de Contentieux (NPL %)
+### Taux de Contentieux (NPL %)
 Stage 3 exposure share over total gross exposure on the latest snapshot:
 
+```dax
 Taux de Contentieux (NPL %) =
 VAR LatestDate = MAX('public dim_date'[date_sk])
 VAR Stage3 =
@@ -86,10 +95,12 @@ VAR TotalEncours =
     )
 RETURN
     DIVIDE(COALESCE(Stage3, 0), TotalEncours)
+```
 
-    Taux de Couverture ECL
+### Taux de Couverture ECL
 ECL provision coverage over gross portfolio exposure on the latest snapshot:
 
+```dax
 Taux de Couverture ECL =
 VAR LatestDate = MAX('public dim_date'[date_sk])
 VAR TotalECL =
@@ -104,16 +115,23 @@ VAR TotalEncours =
     )
 RETURN
     DIVIDE(TotalECL, TotalEncours)
+```
 
-Dashboard Preview
-1. Activité & Octroi
+---
+
+## Dashboard Preview
+
+### 1. Activité & Octroi
 Tracks originated credit volume, loan count, weighted average interest rates, regional performance, and Ramadan vs. non-Ramadan demand with interactive region and product slicers.
 
-2. Risque & IFRS 9
-Monitors gross exposure, NPL ratio, ECL provisions, IFRS 9 stage distribution across socio-professional categories (CSP), monthly NPL trends, and branch-level risk metrics.
+### 2. Risque & IFRS 9
+Monitors gross exposure, NPL ratio, ECL provisions, IFRS 9 stage distribution across socio-professional categories (`CSP`), monthly NPL trends, and branch-level risk metrics.
 
-Repository Structure
+---
 
+## Repository Structure
+
+```text
 banking-bi-ifrs9/
 ├── .env.example
 ├── .gitignore
@@ -130,22 +148,33 @@ banking-bi-ifrs9/
         ├── model_view_star_schema.png
         ├── page1_activite_octroi.png
         └── page2_risque_ifrs9.png
+```
 
-How to Run Locally
-1. Create the PostgreSQL database and schema:
+---
 
-psql -U postgres -c "CREATE DATABASE moroccan_banking_bi;"
-psql -U postgres -d moroccan_banking_bi -f sql/*01_create_star_schema.sql
+## How to Run Locally
 
-2.Configure environment variables:
+1. **Create the PostgreSQL database and schema:**
 
-cp .env.example .env
-# Update DB_USER, DB_PASSWORD, DB_HOST, DB_PORT, and DB_NAME in .env
-3. Install dependencies and run the Python ETL pipeline:
+   ```bash
+   psql -U postgres -c "CREATE DATABASE moroccan_banking_bi;"
+   psql -U postgres -d moroccan_banking_bi -f sql/01_create_star_schema.sql
+   ```
 
-pip install pandas numpy sqlalchemy psycopg2-binary python-dotenv
-python etl/generate_and_load.py
+2. **Configure environment variables:**
 
-4.Open and refresh the Power BI report:
+   ```bash
+   cp .env.example .env
+   # Update DB_USER, DB_PASSWORD, DB_HOST, DB_PORT, and DB_NAME in .env
+   ```
 
-Open powerbi/Moroccan_Banking_BI.pbix in Power BI Desktop and click Refresh to load the latest PostgreSQL data.
+3. **Install dependencies and run the Python ETL pipeline:**
+
+   ```bash
+   pip install pandas numpy sqlalchemy psycopg2-binary python-dotenv
+   python etl/generate_and_load.py
+   ```
+
+4. **Open and refresh the Power BI report:**
+
+   Open `powerbi/Moroccan_Banking_BI.pbix` in **Power BI Desktop** and click **Refresh** to load the latest PostgreSQL data.
